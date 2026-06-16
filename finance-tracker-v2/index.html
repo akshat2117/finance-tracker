@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinanceAI — Smart Money Tracker</title>
+  <meta name="description" content="AI-powered personal finance tracker. Track expenses, get AI insights, improve your financial health." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/dist/tabler-icons.min.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --teal: #1D9E75; --teal-bg: #E1F5EE;
+      --coral: #D85A30; --coral-bg: #FAECE7;
+      --purple: #7F77DD;
+      --amber: #EF9F27;
+      --green2: #639922;
+      --border: #e5e5e3;
+      --bg: #f5f5f3;
+      --surface: #ffffff;
+      --text: #1a1a18;
+      --muted: #6b6b67;
+      --radius: 10px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --border: #2e2e2c; --bg: #111110;
+        --surface: #1c1c1a; --text: #e8e8e4; --muted: #8a8a86;
+      }
+    }
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh; font-size: 15px; line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    input, select {
+      font-family: inherit; font-size: 14px; color: var(--text);
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 12px; width: 100%; outline: none;
+      transition: border-color 0.15s;
+    }
+    input:focus, select:focus {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px rgba(29,158,117,0.12);
+    }
+    button { font-family: inherit; }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    #root { display: flex; min-height: 100vh; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState } = React;
+
+// ── Constants ────────────────────────────────────────────────────────────────
+const EXP_CATS = ['Food & Dining','Transportation','Shopping','Bills & Utilities','Entertainment','Health','Education','Other'];
+const INC_CATS = ['Salary','Freelance','Investment','Business','Gift','Other'];
+const CAT_COLOR = {
+  'Food & Dining':'#1D9E75','Transportation':'#7F77DD','Shopping':'#EF9F27',
+  'Bills & Utilities':'#378ADD','Entertainment':'#D4537E','Health':'#D85A30',
+  'Education':'#639922','Other':'#888780'
+};
+const DEMO = [
+  {id:1,type:'income', category:'Salary',           amount:75000, note:'Monthly salary',     date:'2026-06-01'},
+  {id:2,type:'expense',category:'Bills & Utilities', amount:12000, note:'Rent payment',       date:'2026-06-02'},
+  {id:3,type:'expense',category:'Food & Dining',     amount:4500,  note:'Groceries & dining', date:'2026-06-05'},
+  {id:4,type:'expense',category:'Transportation',    amount:2200,  note:'Commute & fuel',     date:'2026-06-07'},
+  {id:5,type:'income', category:'Freelance',         amount:15000, note:'Client project',     date:'2026-06-08'},
+  {id:6,type:'expense',category:'Entertainment',     amount:1800,  note:'OTT + outings',      date:'2026-06-09'},
+  {id:7,type:'expense',category:'Shopping',          amount:3500,  note:'Clothes',            date:'2026-06-10'},
+  {id:8,type:'expense',category:'Health',            amount:1200,  note:'Doctor visit',       date:'2026-06-11'},
+];
+
+const fmt   = n  => '₹' + Math.round(n).toLocaleString('en-IN');
+const today = () => new Date().toISOString().split('T')[0];
+const s     = (obj) => ({ style: obj });
+
+// ── Donut Chart (pure SVG, no library needed) ────────────────────────────────
+function DonutChart({ data }) {
+  const total = data.reduce((a, d) => a + d.value, 0);
+  if (!total) return null;
+  const CX = 90, CY = 90, OR = 72, IR = 46;
+  let a = -Math.PI / 2;
+  const slices = data.map(d => {
+    const sw = (d.value / total) * 2 * Math.PI;
+    const lg = sw > Math.PI ? 1 : 0;
+    const x1 = CX + OR * Math.cos(a),         y1 = CY + OR * Math.sin(a);
+    const x2 = CX + OR * Math.cos(a + sw),    y2 = CY + OR * Math.sin(a + sw);
+    const x3 = CX + IR * Math.cos(a + sw),    y3 = CY + IR * Math.sin(a + sw);
+    const x4 = CX + IR * Math.cos(a),         y4 = CY + IR * Math.sin(a);
+    const path = `M${x1},${y1} A${OR},${OR},0,${lg},1,${x2},${y2} L${x3},${y3} A${IR},${IR},0,${lg},0,${x4},${y4}Z`;
+    a += sw;
+    return { path, color: CAT_COLOR[d.name] || '#888780' };
+  });
+  return (
+    <svg width="180" height="180" viewBox="0 0 180 180">
+      {slices.map((s, i) => <path key={i} d={s.path} fill={s.color} stroke="white" strokeWidth="2" />)}
+    </svg>
+  );
+}
+
+// ── Main App ─────────────────────────────────────────────────────────────────
+function App() {
+  const [txs,      setTxs]      = useState(DEMO);
+  const [view,     setView]     = useState('dashboard');
+  const [form,     setForm]     = useState({ type:'expense', category:'Food & Dining', amount:'', note:'', date:today() });
+  const [aiText,   setAiText]   = useState('');
+  const [loading,  setLoading]  = useState(false);
+  const [toast,    setToast]    = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // ── Derived values ─────────────────────────────────────────────────────────
+  const income   = txs.filter(t => t.type === 'income').reduce((s,t)  => s + t.amount, 0);
+  const expenses = txs.filter(t => t.type === 'expense').reduce((s,t) => s + t.amount, 0);
+  const balance  = income - expenses;
+  const savRate  = income > 0 ? Math.round((balance / income) * 100) : 0;
+  const hScore   = Math.min(100, Math.max(0,
+    savRate >= 30 ? 90 + Math.min(10, savRate - 30) :
+    savRate >= 20 ? 70 + (savRate - 20) * 2 :
+    savRate >= 10 ? 50 + (savRate - 10) * 2 : savRate * 5
+  ));
+  const hLabel = hScore >= 80 ? 'Excellent' : hScore >= 60 ? 'Good' : hScore >= 40 ? 'Fair' : 'Needs attention';
+  const hColor = hScore >= 80 ? '#1D9E75'   : hScore >= 60 ? '#639922' : hScore >= 40 ? '#EF9F27' : '#D85A30';
+
+  const catData = EXP_CATS
+    .map(c => ({ name: c, value: txs.filter(t => t.type === 'expense' && t.category === c).reduce((s,t) => s + t.amount, 0) }))
+    .filter(d => d.value > 0).sort((a,b) => b.value - a.value);
+
+  // ── Handlers ───────────────────────────────────────────────────────────────
+  const showToast = msg => { setToast(msg); setTimeout(() => setToast(''), 2500); };
+
+  const addTx = () => {
+    if (!form.amount || isNaN(form.amount) || Number(form.amount) <= 0) { showToast('Please enter a valid amount'); return; }
+    setTxs(p => [{ id: Date.now(), type: form.type, category: form.category, amount: Number(form.amount), note: form.note || form.category, date: form.date }, ...p]);
+    setForm({ type: 'expense', category: 'Food & Dining', amount: '', note: '', date: today() });
+    showToast('Transaction added!');
+    setView('dashboard');
+  };
+
+  const delTx = id => setTxs(p => p.filter(t => t.id !== id));
+
+  const getInsights = async () => {
+    setLoading(true); setAiText('');
+    try {
+      const summary = { income, expenses, balance, savRate, hScore, topExpenses: catData.slice(0,3), count: txs.length };
+      const res  = await fetch('/api/insights', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ summary }) });
+      const data = await res.json();
+      setAiText(data.insights || data.error || 'No insights returned.');
+    } catch(e) { setAiText('Connection error — please try again.'); }
+    setLoading(false);
+  };
+
+  const goto = id => { setView(id); setMenuOpen(false); };
+
+  // ── Nav config ─────────────────────────────────────────────────────────────
+  const NAV = [
+    { id:'dashboard', icon:'ti-layout-dashboard', label:'Dashboard'       },
+    { id:'add',       icon:'ti-circle-plus',       label:'Add transaction' },
+    { id:'insights',  icon:'ti-brain',             label:'AI insights'     },
+    { id:'history',   icon:'ti-receipt',           label:'History'         },
+  ];
+
+  // ── Shared styles ──────────────────────────────────────────────────────────
+  const card = { background:'var(--surface)', border:'1px solid var(--border)', borderRadius:10, padding:'16px 18px' };
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+  return (
+    <div style={{ display:'flex', minHeight:'100vh', background:'var(--bg)' }}>
+
+      {/* Mobile overlay */}
+      {menuOpen && <div onClick={() => setMenuOpen(false)} style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:40 }} />}
+
+      {/* ── Sidebar ── */}
+      <aside style={{
+        width:220, background:'var(--surface)', borderRight:'1px solid var(--border)',
+        display:'flex', flexDirection:'column', minHeight:'100vh', flexShrink:0,
+        position:'fixed', top:0, left: menuOpen ? 0 : -220, zIndex:50, transition:'left 0.25s ease'
+      }} className="sidebar">
+
+        <div style={{ padding:'20px 16px', borderBottom:'1px solid var(--border)', display:'flex', alignItems:'center', gap:10 }}>
+          <div style={{ width:34, height:34, borderRadius:10, background:'#1D9E75', display:'flex', alignItems:'center', justifyContent:'center' }}>
+            <i className="ti ti-chart-pie" style={{ fontSize:18, color:'white' }} />
+          </div>
+          <div>
+            <p style={{ fontSize:15, fontWeight:600, margin:0 }}>FinanceAI</p>
+            <p style={{ fontSize:11, color:'var(--muted)', margin:0 }}>Smart money tracker</p>
+          </div>
+        </div>
+
+        <nav style={{ padding:'12px 8px', flex:1 }}>
+          {NAV.map(n => (
+            <button key={n.id} onClick={() => goto(n.id)} style={{
+              width:'100%', display:'flex', alignItems:'center', gap:10,
+              padding:'10px 12px', marginBottom:2, border:'none', borderRadius:8,
+              textAlign:'left', fontSize:14, cursor:'pointer',
+              background: view === n.id ? 'var(--bg)'         : 'transparent',
+              color:      view === n.id ? 'var(--text)'       : 'var(--muted)',
+              fontWeight: view === n.id ? 500                 : 400,
+            }}>
+              <i className={`ti ${n.icon}`} style={{ fontSize:17 }} />
+              {n.label}
+            </button>
+          ))}
+        </nav>
+
+        <div style={{ padding:'12px', borderTop:'1px solid var(--border)' }}>
+          <div style={{ background:'var(--bg)', borderRadius:10, padding:'12px 14px', border:'1px solid var(--border)' }}>
+            <p style={{ fontSize:11, color:'var(--muted)', margin:'0 0 4px' }}>Financial health score</p>
+            <div style={{ display:'flex', alignItems:'baseline', gap:4 }}>
+              <span style={{ fontSize:26, fontWeight:600, color:hColor }}>{hScore}</span>
+              <span style={{ fontSize:12, color:'var(--muted)' }}>/100</span>
+            </div>
+            <p style={{ fontSize:12, color:hColor, margin:'2px 0 0', fontWeight:500 }}>{hLabel}</p>
+          </div>
+        </div>
+      </aside>
+
+      {/* Desktop sidebar spacer */}
+      <div className="dsk-space" />
+
+      {/* ── Main content ── */}
+      <main style={{ flex:1, padding:'28px 32px', minWidth:0, maxWidth:860, margin:'0 auto', width:'100%' }}>
+
+        {/* Mobile top bar */}
+        <div className="mob-bar" style={{ display:'flex', alignItems:'center', gap:12, marginBottom:20 }}>
+          <button onClick={() => setMenuOpen(true)} style={{ background:'transparent', border:'none', cursor:'pointer', color:'var(--text)', display:'flex', alignItems:'center', padding:0 }}>
+            <i className="ti ti-menu-2" style={{ fontSize:24 }} />
+          </button>
+          <span style={{ fontSize:16, fontWeight:600 }}>FinanceAI</span>
+        </div>
+
+        {/* Toast */}
+        {toast && (
+          <div style={{ background:'#E1F5EE', color:'#0F6E56', padding:'10px 14px', borderRadius:8, marginBottom:18, fontSize:14, display:'flex', alignItems:'center', gap:8 }}>
+            <i className="ti ti-circle-check" style={{ fontSize:16 }} />{toast}
+          </div>
+        )}
+
+        {/* ── Dashboard ── */}
+        {view === 'dashboard' && (
+          <div>
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:24 }}>
+              <div>
+                <h1 style={{ fontSize:20, fontWeight:600, margin:0 }}>Dashboard</h1>
+                <p style={{ fontSize:13, color:'var(--muted)', margin:'2px 0 0' }}>Your financial overview</p>
+              </div>
+              <button onClick={() => setView('add')} style={{ display:'flex', alignItems:'center', gap:7, padding:'9px 16px', background:'#1D9E75', color:'white', border:'none', borderRadius:8, fontSize:14, fontWeight:500, cursor:'pointer' }}>
+                <i className="ti ti-plus" style={{ fontSize:15 }} /> Add
+              </button>
+            </div>
+
+            {/* Summary cards */}
+            <div className="grid3" style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:12, marginBottom:16 }}>
+              {[
+                { label:'Balance',  val:fmt(balance),  color:balance >= 0 ? '#1D9E75' : '#D85A30', icon:'ti-wallet'       },
+                { label:'Income',   val:fmt(income),   color:'#1D9E75',                             icon:'ti-trending-up'  },
+                { label:'Expenses', val:fmt(expenses), color:'#D85A30',                             icon:'ti-trending-down' },
+              ].map(c => (
+                <div key={c.label} style={{ ...card }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:8 }}>
+                    <i className={`ti ${c.icon}`} style={{ fontSize:14, color:c.color }} />
+                    <span style={{ fontSize:12, color:'var(--muted)' }}>{c.label}</span>
+                  </div>
+                  <p style={{ fontSize:20, fontWeight:600, margin:0, color:c.color }}>{c.val}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Savings bar */}
+            <div style={{ ...card, marginBottom:16 }}>
+              <div style={{ display:'flex', justifyContent:'space-between', marginBottom:10 }}>
+                <span style={{ fontSize:14, fontWeight:500 }}>Savings rate</span>
+                <span style={{ fontSize:14, fontWeight:600, color: savRate >= 20 ? '#1D9E75' : '#D85A30' }}>{savRate}%</span>
+              </div>
+              <div style={{ height:7, background:'var(--bg)', borderRadius:99, overflow:'hidden' }}>
+                <div style={{ height:'100%', width:`${Math.min(100, Math.max(0, savRate))}%`, background: savRate >= 20 ? '#1D9E75' : savRate >= 10 ? '#EF9F27' : '#D85A30', borderRadius:99, transition:'width 0.6s' }} />
+              </div>
+              <p style={{ fontSize:12, color:'var(--muted)', margin:'7px 0 0' }}>Aim to save 20%+ of income each month</p>
+            </div>
+
+            {/* Pie chart */}
+            {catData.length > 0 && (
+              <div style={{ ...card }}>
+                <p style={{ fontSize:14, fontWeight:500, margin:'0 0 16px' }}>Spending by category</p>
+                <div style={{ display:'flex', gap:20, alignItems:'center', flexWrap:'wrap' }}>
+                  <DonutChart data={catData} />
+                  <div style={{ flex:1, minWidth:160 }}>
+                    {catData.map(c => (
+                      <div key={c.name} style={{ display:'flex', alignItems:'center', gap:8, marginBottom:9 }}>
+                        <span style={{ width:9, height:9, borderRadius:2, background:CAT_COLOR[c.name]||'#888', flexShrink:0 }} />
+                        <span style={{ fontSize:13, color:'var(--muted)', flex:1 }}>{c.name}</span>
+                        <span style={{ fontSize:13, fontWeight:500 }}>{fmt(c.value)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── Add transaction ── */}
+        {view === 'add' && (
+          <div style={{ maxWidth:460 }}>
+            <h1 style={{ fontSize:20, fontWeight:600, margin:'0 0 20px' }}>Add transaction</h1>
+            <div style={{ ...card, padding:'22px' }}>
+              <div style={{ display:'flex', marginBottom:18, borderRadius:8, overflow:'hidden', border:'1px solid var(--border)' }}>
+                {['expense','income'].map(t => (
+                  <button key={t} onClick={() => setForm(f => ({ ...f, type:t, category: t==='expense' ? 'Food & Dining' : 'Salary' }))} style={{
+                    flex:1, padding:'10px', border:'none', cursor:'pointer', fontSize:14,
+                    fontWeight: form.type === t ? 500 : 400,
+                    background: form.type === t ? (t==='expense' ? '#D85A30' : '#1D9E75') : 'transparent',
+                    color:      form.type === t ? 'white' : 'var(--muted)',
+                  }}>{t === 'expense' ? 'Expense' : 'Income'}</button>
+                ))}
+              </div>
+              {[
+                { label:'Amount (₹)',      key:'amount', type:'number', ph:'0'                    },
+                { label:'Note (optional)', key:'note',   type:'text',   ph:"What's this for?"     },
+                { label:'Date',            key:'date',   type:'date',   ph:''                     },
+              ].map(f => (
+                <div key={f.key} style={{ marginBottom:14 }}>
+                  <label style={{ fontSize:13, color:'var(--muted)', display:'block', marginBottom:5 }}>{f.label}</label>
+                  <input type={f.type} placeholder={f.ph} value={form[f.key]} onChange={e => setForm(p => ({ ...p, [f.key]: e.target.value }))} />
+                </div>
+              ))}
+              <div style={{ marginBottom:20 }}>
+                <label style={{ fontSize:13, color:'var(--muted)', display:'block', marginBottom:5 }}>Category</label>
+                <select value={form.category} onChange={e => setForm(p => ({ ...p, category:e.target.value }))}>
+                  {(form.type === 'expense' ? EXP_CATS : INC_CATS).map(c => <option key={c}>{c}</option>)}
+                </select>
+              </div>
+              <button onClick={addTx} style={{ width:'100%', padding:'12px', background: form.type==='expense' ? '#D85A30' : '#1D9E75', color:'white', border:'none', borderRadius:8, fontSize:15, fontWeight:500, cursor:'pointer' }}>
+                Add {form.type === 'expense' ? 'Expense' : 'Income'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ── AI Insights ── */}
+        {view === 'insights' && (
+          <div style={{ maxWidth:600 }}>
+            <h1 style={{ fontSize:20, fontWeight:600, margin:'0 0 4px' }}>AI financial insights</h1>
+            <p style={{ fontSize:14, color:'var(--muted)', margin:'0 0 20px' }}>Personalised advice based on your actual spending</p>
+
+            <div style={{ ...card, display:'flex', alignItems:'center', gap:20, marginBottom:14 }}>
+              <div style={{ textAlign:'center', flexShrink:0 }}>
+                <div style={{ width:80, height:80, borderRadius:'50%', border:`4px solid ${hColor}`, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center' }}>
+                  <span style={{ fontSize:24, fontWeight:600, color:hColor }}>{hScore}</span>
+                </div>
+                <p style={{ fontSize:12, margin:'6px 0 0', color:hColor, fontWeight:500 }}>{hLabel}</p>
+              </div>
+              <div>
+                <p style={{ fontSize:14, fontWeight:500, margin:'0 0 6px' }}>Your financial health</p>
+                <p style={{ fontSize:13, color:'var(--muted)', margin:'0 0 8px' }}>Savings rate: {savRate}% · {txs.length} transactions tracked</p>
+                <div style={{ display:'flex', gap:16 }}>
+                  <span style={{ fontSize:12 }}><strong style={{ color:'#1D9E75' }}>{fmt(income)}</strong> income</span>
+                  <span style={{ fontSize:12 }}><strong style={{ color:'#D85A30' }}>{fmt(expenses)}</strong> spent</span>
+                </div>
+              </div>
+            </div>
+
+            <button onClick={getInsights} disabled={loading} style={{
+              width:'100%', padding:'13px', background:'#7F77DD', color:'white', border:'none',
+              borderRadius:8, fontSize:15, fontWeight:500, cursor: loading ? 'not-allowed' : 'pointer',
+              opacity: loading ? 0.75 : 1, marginBottom:14,
+              display:'flex', alignItems:'center', justifyContent:'center', gap:8,
+            }}>
+              <i className={`ti ${loading ? 'ti-loader' : 'ti-sparkles'}`} style={{ fontSize:17 }} />
+              {loading ? 'Analysing your finances…' : 'Get AI insights'}
+            </button>
+
+            {aiText && (
+              <div style={{ ...card }}>
+                <div style={{ display:'flex', alignItems:'center', gap:9, marginBottom:14 }}>
+                  <div style={{ width:28, height:28, borderRadius:7, background:'#7F77DD', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                    <i className="ti ti-robot" style={{ fontSize:14, color:'white' }} />
+                  </div>
+                  <span style={{ fontSize:14, fontWeight:500 }}>AI advisor</span>
+                </div>
+                <div style={{ fontSize:14, lineHeight:1.8, whiteSpace:'pre-wrap' }}>{aiText}</div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── History ── */}
+        {view === 'history' && (
+          <div>
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:20 }}>
+              <h1 style={{ fontSize:20, fontWeight:600, margin:0 }}>Transaction history</h1>
+              <span style={{ fontSize:13, color:'var(--muted)' }}>{txs.length} transactions</span>
+            </div>
+            {txs.length === 0 ? (
+              <div style={{ textAlign:'center', padding:'60px 0', color:'var(--muted)' }}>
+                <i className="ti ti-receipt-off" style={{ fontSize:40, display:'block', marginBottom:12 }} />
+                <p style={{ fontSize:15 }}>No transactions yet. Add one to get started.</p>
+              </div>
+            ) : (
+              <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:10, overflow:'hidden' }}>
+                {[...txs].sort((a,b) => new Date(b.date) - new Date(a.date)).map((tx, i, arr) => (
+                  <div key={tx.id} style={{ display:'flex', alignItems:'center', gap:12, padding:'13px 16px', borderBottom: i < arr.length-1 ? '1px solid var(--border)' : 'none' }}>
+                    <div style={{ width:38, height:38, borderRadius:'50%', flexShrink:0, background: tx.type==='income' ? '#E1F5EE' : '#FAECE7', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                      <i className={`ti ${tx.type==='income' ? 'ti-arrow-down-left' : 'ti-arrow-up-right'}`} style={{ fontSize:16, color: tx.type==='income' ? '#1D9E75' : '#D85A30' }} />
+                    </div>
+                    <div style={{ flex:1, minWidth:0 }}>
+                      <p style={{ margin:0, fontSize:14, fontWeight:500, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{tx.note}</p>
+                      <p style={{ margin:0, fontSize:12, color:'var(--muted)' }}>{tx.category} · {tx.date}</p>
+                    </div>
+                    <span style={{ fontSize:14, fontWeight:600, color: tx.type==='income' ? '#1D9E75' : '#D85A30', flexShrink:0 }}>
+                      {tx.type==='income' ? '+' : '-'}{fmt(tx.amount)}
+                    </span>
+                    <button onClick={() => delTx(tx.id)} aria-label="Delete" style={{ background:'transparent', border:'none', cursor:'pointer', color:'var(--muted)', padding:'4px', flexShrink:0, display:'flex', alignItems:'center' }}>
+                      <i className="ti ti-trash" style={{ fontSize:16 }} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+      </main>
+
+      {/* ── Responsive styles ── */}
+      <style>{`
+        @media (min-width: 768px) {
+          .sidebar   { position: relative !important; left: 0 !important; }
+          .dsk-space { width: 220px; flex-shrink: 0; }
+          .mob-bar   { display: none !important; }
+        }
+        @media (max-width: 767px) {
+          .dsk-space { display: none; }
+          main       { padding: 16px 18px !important; }
+          .grid3     { grid-template-columns: 1fr !important; }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
